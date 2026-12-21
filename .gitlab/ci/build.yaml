@@ -1,0 +1,13 @@
+# Стадія 3 — збірка (prisma generate + next build) як гейт перед деплоєм.
+# Якщо білд почне пререндерити сторінки з БД — додай реальний DATABASE_URL у CI/CD variables.
+build:
+  stage: build
+  variables:
+    # Заглушка лише щоб завантажився prisma.config.ts; next build до БД не підключається.
+    DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - npm ci --cache .npm --prefer-offline
+    - npm run build

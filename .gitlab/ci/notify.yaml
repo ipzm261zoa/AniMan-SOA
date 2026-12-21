@@ -1,0 +1,19 @@
+# Періодична розсилка сповіщень про нові епізоди — запускається ЛИШЕ запланованим пайплайном
+# (GitLab → CI/CD → Schedules). Смикає крон-роут на Vercel із секретом; сам нічого не білдить/деплоїть.
+#
+# Налаштування (одноразово):
+#   CI/CD → Variables:
+#     CRON_SECRET     — той самий секрет, що у Vercel env (masked).
+#     NOTIFY_CRON_URL — повний URL, напр. https://animan-pi.vercel.app/api/cron/notify-episodes.
+#   Build → Pipeline schedules → New schedule:
+#     Interval pattern: 0 * * * *  (щогодини), Target branch: main,
+#     Variables: SCHEDULE_TASK = notify.
+notify:episodes:
+  stage: deploy
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TASK == "notify"'
+  cache: []
+  script:
+    # Linux-раннер gitlab.com (образ node:20 містить curl).
+    # --fail: не-2xx → ненульовий код виходу → джоба впаде, і збій видно у пайплайні.
+    - curl --fail --silent --show-error --max-time 60 -H "Authorization: Bearer $CRON_SECRET" "$NOTIFY_CRON_URL"

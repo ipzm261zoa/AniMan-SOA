@@ -1,0 +1,17 @@
+# Щоденна синхронізація розкладу виходу серій з AniList (scripts/anilist-airing-sync.ts).
+# Запускається ЛИШЕ запланованим пайплайном зі змінною SCHEDULE_TASK=anilist
+# (GitLab → Build → Pipeline schedules). Пише в БД через DATABASE_URL (той самий конект до Neon, що й db:push).
+#
+# Налаштування (одноразово):
+#   CI/CD → Variables: DATABASE_URL (masked + protected).
+#   Build → Pipeline schedules → New schedule:
+#     Interval pattern: 0 3 * * *  (щодня о 03:00), Target branch: main,
+#     Variables: SCHEDULE_TASK = anilist.
+anilist:sync:
+  stage: db
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TASK == "anilist"'
+  script:
+    - npm ci --cache .npm --prefer-offline
+    - npx prisma generate
+    - npm run anilist:sync

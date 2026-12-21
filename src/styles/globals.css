@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f7f6f3;
+  --foreground: #16161c;
+
+  /* AniMan design tokens (from redesign/tokens.jsx) */
+  --am-bg: #f7f6f3;
+  --am-surface: #ffffff;
+  --am-surface-2: #f1f0ec;
+  --am-surface-3: #ebe9e3;
+  --am-border: #e6e3dd;
+  --am-border-strong: #d4cfc4;
+
+  --am-ink: #16161c;
+  --am-ink-2: #3a3a44;
+  --am-ink-3: #6c6c76;
+  --am-ink-4: #9c9ca6;
+
+  --am-header: #16161c;
+  --am-header-ink: #f4f3ef;
+  --am-header-ink-dim: #a0a0aa;
+
+  --am-primary: #5b62ec;
+  --am-primary-hover: #4a51d8;
+  --am-primary-soft: #eef0fb;
+  --am-primary-ink: #2b32a6;
+
+  --am-secondary: #d96b3f;
+  --am-secondary-hover: #c25a31;
+  --am-secondary-soft: #fbeee6;
+  --am-secondary-ink: #9b4421;
+
+  --am-success: #4a8f6a;
+  --am-success-soft: #e8f1ec;
+  --am-success-ink: #2f6a4d;
+  --am-warn: #b58220;
+  --am-warn-soft: #f7efdd;
+  --am-warn-ink: #7d5912;
+  --am-danger: #c44a3b;
+  --am-danger-soft: #fae9e6;
+  --am-danger-ink: #8a2c20;
+
+  --am-shadow-1: 0 1px 2px rgba(20, 20, 30, .05), 0 1px 1px rgba(20, 20, 30, .04);
+  --am-shadow-2: 0 1px 2px rgba(20, 20, 30, .05), 0 6px 18px rgba(20, 20, 30, .06);
+}
+
+/* Expose tokens as Tailwind v4 utilities (bg-am-*, text-am-*, border-am-*, rounded-am-*, shadow-am-*). */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-am-bg: var(--am-bg);
+  --color-am-surface: var(--am-surface);
+  --color-am-surface-2: var(--am-surface-2);
+  --color-am-surface-3: var(--am-surface-3);
+  --color-am-border: var(--am-border);
+  --color-am-border-strong: var(--am-border-strong);
+
+  --color-am-ink: var(--am-ink);
+  --color-am-ink-2: var(--am-ink-2);
+  --color-am-ink-3: var(--am-ink-3);
+  --color-am-ink-4: var(--am-ink-4);
+
+  --color-am-header: var(--am-header);
+  --color-am-header-ink: var(--am-header-ink);
+  --color-am-header-ink-dim: var(--am-header-ink-dim);
+
+  --color-am-primary: var(--am-primary);
+  --color-am-primary-hover: var(--am-primary-hover);
+  --color-am-primary-soft: var(--am-primary-soft);
+  --color-am-primary-ink: var(--am-primary-ink);
+
+  --color-am-secondary: var(--am-secondary);
+  --color-am-secondary-hover: var(--am-secondary-hover);
+  --color-am-secondary-soft: var(--am-secondary-soft);
+  --color-am-secondary-ink: var(--am-secondary-ink);
+
+  --color-am-success: var(--am-success);
+  --color-am-success-soft: var(--am-success-soft);
+  --color-am-success-ink: var(--am-success-ink);
+  --color-am-warn: var(--am-warn);
+  --color-am-warn-soft: var(--am-warn-soft);
+  --color-am-warn-ink: var(--am-warn-ink);
+  --color-am-danger: var(--am-danger);
+  --color-am-danger-soft: var(--am-danger-soft);
+  --color-am-danger-ink: var(--am-danger-ink);
+
+  --radius-am-xs: 4px;
+  --radius-am-sm: 6px;
+  --radius-am-md: 8px;
+  --radius-am-lg: 12px;
+
+  --shadow-am-1: var(--am-shadow-1);
+  --shadow-am-2: var(--am-shadow-2);
+
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+body {
+  background-color: var(--am-bg);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  /* clip (а не hidden) — щоб не створювати скрол-контейнер і не ламати position: sticky у нащадків */
+  overflow-x: clip;
+}
+
+/* Прихований скролбар (скрол лишається робочим). */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+html {
+  container-type: inline-size;
+}
+
+/* Cinematic dark hero band (detail pages) and profile banner. */
+.am-full-bleed {
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  width: 100vw;
+}
+
+@supports (width: 100cqw) {
+  .am-full-bleed {
+    margin-left: calc(50% - 50cqw);
+    margin-right: calc(50% - 50cqw);
+    width: 100cqw;
+  }
+}
+
+.am-hero {
+  background-color: #1c2031;
+  background-image:
+    linear-gradient(180deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .65)),
+    radial-gradient(at 20% 30%, #2b3554, transparent 60%),
+    radial-gradient(at 80% 50%, #3b2845, transparent 60%);
+}
+
+.am-banner {
+  background-image: linear-gradient(135deg, #2b3554 0%, #3b2845 100%);
+}
+
+.input {
+  width: 100%;
+  border: 1px solid var(--am-border);
+  background: var(--am-surface);
+  padding: 6px 8px;
+  font-size: 14px;
+  outline: none;
+}
+
+.input:focus {
+  border-color: var(--am-primary);
+  box-shadow: 0 0 0 1px var(--am-primary-soft);
+}
+
+.media-form label {
+  color: var(--am-ink-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+::selection {
+  background: var(--am-primary-soft);
+  color: var(--am-primary-ink);
+}

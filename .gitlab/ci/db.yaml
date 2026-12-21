@@ -1,0 +1,14 @@
+# Застосування змін схеми до БД (prisma db push). РУЧНА джоба: на main запускається вручну
+# (кнопкою «play» у пайплайні), у стадії db перед deploy — щоб контролювати застосування змін схеми.
+# Потрібна CI/CD variable: DATABASE_URL (masked + protected) — конект до Neon.
+# Свідомо БЕЗ --accept-data-loss: руйнівна зміна (втрата даних) не застосовується — джоба впаде,
+# а не зітре дані. allow_failure: true — необов'язкова ручна дія, не блокує пайплайн/деплой.
+db:push:
+  stage: db
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'
+      when: manual
+  allow_failure: true
+  script:
+    - npm ci --cache .npm --prefer-offline
+    - npx prisma db push

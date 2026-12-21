@@ -1,0 +1,956 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Для Favorite
+enum ContentType {
+  ANIME
+  MANGA
+  PEOPLE
+  CHARACTER
+}
+
+enum RecommendationFeedbackAction {
+  INTERESTED
+  NOT_INTERESTED
+  HIDDEN
+}
+
+/// Тип користувацького виключення з рекомендацій, TAG зарезервовано під майбутні теги.
+enum ExclusionKind {
+  GENRE
+  TAG
+}
+
+/// Для Notification
+enum NotificationType {
+  FRIEND_REQUEST
+  FRIEND_ACCEPTED
+  FRIEND_REJECTED
+  ANIME_NEW_EPISODE
+  ANIME_ADDED
+  COMMENT_REPLY
+  SYSTEM
+}
+
+enum MediaRelationType {
+  PREQUEL
+  SEQUEL
+  ADAPTATION
+  SOURCE
+  SIDE_STORY
+  SPIN_OFF
+  ALTERNATIVE_VERSION
+  SUMMARY
+  OTHER
+}
+
+enum ContentSuggestionTargetType {
+  ANIME
+  MANGA
+  CHARACTER
+  PEOPLE
+}
+
+enum ContentSuggestionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Категорія ролі людини у виробництві (виведена з вільного тексту PeopleOn*.role).
+enum RoleType {
+  DIRECTOR
+  WRITER
+  ORIGINAL_CREATOR
+  ART
+  ANIMATION
+  MUSIC
+  PRODUCER
+  EDITING
+  OTHER
+  CHARACTER_DESIGN
+  PHOTOGRAPHY
+  SOUND
+  TRANSLATION
+  EFFECTS
+}
+
+/// Користувачі
+// dev-БД більше НЕ ділиться з LLMVer — залишковий дрейф (MediaEmbedding, cached/scoreCount тощо)
+// очищено 2026-06-06. `prisma db push` тепер безпечний (бекапи дрейфу — у .test/, gitignored).
+enum SearchMode {
+  REGULAR
+  AI
+}
+
+model User {
+  /// Ідентифікатор користувача
+  id String @id @default(cuid())
+
+  /// Нікнейм користувача
+  nickname String  @unique
+  /// Зображення користувача
+  imageUrl String?
+
+  /// Унікальна почта користувача
+  email    String? @unique
+  /// Пароль користувача
+  password String?
+
+  /// Соціальна взаємодія
+  reviews                 Review[]
+  comments                Comment[]
+  reviewReactions         ReviewReaction[]
+  favorites               Favorite[]
+  // collections             Collection[] // TODO: розкоментувати разом із моделями Collection/CollectionItem
+  userAnimeLists          UserAnimeList[]
+  userMangaLists          UserMangaList[]
+  recommendationFeedbacks RecommendationFeedback[]
+  contentExclusions       UserContentExclusion[]
+
+  notifications          Notification[]
+  triggeredNotifications Notification[] @relation("NotificationActor")
+
+  roles                      UserRole[]
+  oauthAccounts              UserOAuthAccount[]
+  contentSuggestions         ContentSuggestion[] @relation("ContentSuggestionCreatedBy")
+  reviewedContentSuggestions ContentSuggestion[] @relation("ContentSuggestionReviewedBy")
+
+  searchQueryLogs SearchQueryLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SearchQueryLog {
+  id                 Int        @id @default(autoincrement())
+  userId             String
+  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode               SearchMode
+  query              String
+  entityType         String?
+  /// AI: кешований результат відповіді (блоки тексту + резолвлені сутності з id)
+  interpretedFilters Json?
+  resultCount        Int?
+  aiModel            String?
+  createdAt          DateTime   @default(now())
+
+  @@index([userId, mode, createdAt])
+}
+
+model UserOAuthAccount {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  provider          String
+  providerAccountId String
+  email             String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Ролі
+model Role {
+  id   Int    @id @default(autoincrement())
+  key  String @unique
+  name String
+
+  users UserRole[]
+}
+
+/// Скільки ролів може мати користувач?
+model UserRole {
+  userId String
+  roleId Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  assignedAt DateTime @default(now())
+
+  @@id([userId, roleId])
+  @@index([roleId])
+}
+
+/// Аніме
+model Anime {
+  /// Ідентифікатор аніме
+  id Int @id @default(autoincrement())
+
+  /// Назви аніме
+  titleUa         String?
+  titleRomaji     String
+  titleEn         String?
+  titleJp         String?
+  normalizedTitle String  @default("")
+
+  /// Зображення аніме в URL
+  imageUrl String?
+
+  /// Опис аніме
+  description String?
+  /// Віковий рейтинг аніме
+  rating      String?
+  /// Тип аніме (ТБ-серіал, Фільм і тощо)
+  kind        String
+  /// Кількість випущених серій в епізоді
+  episodes    Int?
+  /// Статус аніме (онгоїнг, вийшло, ще випускається)
+  status      String
+  /// Коли створене аніме
+  dateRelease DateTime?
+  /// Довжина однієї серії
+  duration    Int?
+
+  /// Зв'язок з AniList — джерело розкладу виходу серій
+  anilistId Int? @unique
+
+  /// Студія яка виробляла це аніме
+  studioId Int?
+  studios  Studios? @relation(fields: [studioId], references: [id])
+
+  /// Жанри
+  genres AnimeGenreOnAnime[]
+
+  titleAliases  MediaTitleAlias[]
+  relationsFrom MediaRelation[]   @relation("AnimeRelationsFrom")
+  relationsTo   MediaRelation[]   @relation("AnimeRelationsTo")
+
+  /// Персонажі аніме
+  characters CharacterOnAnime[]
+  /// Стафф аніме
+  staff      PeopleOnAnime[]
+
+  /// Соціальна взаємодія
+  reviews        Review[]
+  comments       Comment[]
+  userAnimeLists UserAnimeList[]
+
+  /// Розклад виходу серій (синк з AniList)
+  airingEpisodes AiringEpisode[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([titleUa])
+  @@index([titleRomaji])
+  @@index([titleEn])
+  @@index([titleJp])
+  @@index([normalizedTitle])
+}
+
+/// Розклад виходу серій онгоїнг-аніме (джерело — AniList airingSchedule)
+model AiringEpisode {
+  id       Int      @id @default(autoincrement())
+  animeId  Int
+  anime    Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  episode  Int
+  airingAt DateTime
+  notified Boolean  @default(false)
+
+  @@unique([animeId, episode])
+  @@index([airingAt])
+  @@index([notified, airingAt])
+}
+
+/// Манга
+model Manga {
+  /// Ідентифікатор манги
+  id Int @id @default(autoincrement())
+
+  /// Назви манги
+  titleUa         String?
+  titleRomaji     String
+  titleEn         String?
+  titleJp         String?
+  normalizedTitle String  @default("")
+
+  /// Зображення манги
+  imageUrl String?
+
+  /// Опис манги
+  description String?
+  /// Тип манги (Манга, Манхва і тощо)
+  kind        String
+  /// Кількість розділів в творі
+  chapters    Int?
+  /// Кількість томів в творі
+  volumes     Int?
+  /// Дата релізу манги
+  dateRelease DateTime?
+  /// Статус манги (Видається, Видано і тощо)
+  status      String
+
+  /// Видавництва які випускають мангу
+  publisherId Int?
+  publishers  Publishers? @relation(fields: [publisherId], references: [id])
+
+  /// Жанри
+  genres MangaGenreOnManga[]
+
+  titleAliases  MediaTitleAlias[]
+  relationsFrom MediaRelation[]   @relation("MangaRelationsFrom")
+  relationsTo   MediaRelation[]   @relation("MangaRelationsTo")
+
+  /// Персонажі манги
+  characters CharacterOnManga[]
+  /// Стафф манги
+  staff      PeopleOnManga[]
+
+  /// Соціальна взаємодія
+  reviews        Review[]
+  comments       Comment[]
+  userMangaLists UserMangaList[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([titleUa])
+  @@index([titleRomaji])
+  @@index([titleEn])
+  @@index([titleJp])
+  @@index([normalizedTitle])
+}
+
+model MediaTitleAlias {
+  id Int @id @default(autoincrement())
+
+  animeId Int?
+  anime   Anime? @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  mangaId Int?
+  manga   Manga? @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+
+  title           String
+  normalizedTitle String
+  language        String?
+  source          String  @default("manual")
+  isPrimary       Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([animeId, normalizedTitle])
+  @@unique([mangaId, normalizedTitle])
+  @@index([animeId])
+  @@index([mangaId])
+  @@index([normalizedTitle])
+}
+
+model MediaRelation {
+  id Int @id @default(autoincrement())
+
+  fromAnimeId Int?
+  fromAnime   Anime? @relation("AnimeRelationsFrom", fields: [fromAnimeId], references: [id], onDelete: Cascade)
+
+  fromMangaId Int?
+  fromManga   Manga? @relation("MangaRelationsFrom", fields: [fromMangaId], references: [id], onDelete: Cascade)
+
+  toAnimeId Int?
+  toAnime   Anime? @relation("AnimeRelationsTo", fields: [toAnimeId], references: [id], onDelete: Cascade)
+
+  toMangaId Int?
+  toManga   Manga? @relation("MangaRelationsTo", fields: [toMangaId], references: [id], onDelete: Cascade)
+
+  relationType MediaRelationType
+  note         String?
+  sortOrder    Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fromAnimeId])
+  @@index([fromMangaId])
+  @@index([toAnimeId])
+  @@index([toMangaId])
+  @@index([relationType])
+}
+
+model ContentSuggestion {
+  id Int @id @default(autoincrement())
+
+  targetType ContentSuggestionTargetType
+  targetId   Int
+  field      String
+
+  oldValue Json?
+  newValue Json
+  reason   String?
+
+  status ContentSuggestionStatus @default(PENDING)
+
+  createdById String
+  createdBy   User   @relation("ContentSuggestionCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+
+  reviewedById  String?
+  reviewedBy    User?     @relation("ContentSuggestionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt    DateTime?
+  reviewComment String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([targetType, targetId])
+  @@index([field])
+  @@index([status])
+  @@index([createdById])
+  @@index([reviewedById])
+}
+
+/// Жанри
+model Genre {
+  id     Int     @id @default(autoincrement())
+  /// Назва жанру
+  name   String  @unique
+  nameEn String? @unique
+
+  /// Опис жанру
+  description String?
+
+  /// Зв'язок жанру і аніме
+  animes AnimeGenreOnAnime[]
+  mangas MangaGenreOnManga[]
+}
+
+/// Зв'язки аніме та жанрів
+model AnimeGenreOnAnime {
+  animeId Int
+  anime   Anime @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  genreId Int
+  genre   Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([animeId, genreId])
+  @@index([genreId])
+}
+
+/// Зв'язки манги та жанрів
+model MangaGenreOnManga {
+  mangaId Int
+  manga   Manga @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  genreId Int
+  genre   Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([mangaId, genreId])
+  @@index([genreId])
+}
+
+/// Студія
+model Studios {
+  /// Ідентифікатор студії
+  id          Int     @id @default(autoincrement())
+  /// Назва студії
+  name        String  @unique
+  /// Зображення студії
+  logoUrl     String?
+  /// Опис студії
+  description String?
+  /// Офіційні сайти студії
+  links       String?
+  /// Студії які виробляли аніме
+  animes      Anime[]
+}
+
+/// Видавництва
+model Publishers {
+  /// Ідентифікатор видавництва
+  id          Int     @id @default(autoincrement())
+  /// Назва видавництва
+  name        String  @unique
+  /// Опис видавництва
+  description String?
+  /// Офіційні сайти видавництва
+  links       String?
+  /// Видавництва які видають манги
+  mangas      Manga[]
+}
+
+/// Персонажи
+model Characters {
+  /// Ідентифікатор персонажу
+  id Int @id @default(autoincrement())
+
+  /// Повне ім'я персонажу
+  nameUa         String?
+  nameEn         String
+  nameJp         String?
+  normalizedName String  @default("")
+  /// Альтернативне ім'я персонажу
+  altName        String?
+
+  /// Біографія персонажу
+  biography String?
+  /// День народження персонажа
+  birthday  DateTime?
+
+  /// Зображення персонажу
+  imageUrl String?
+
+  /// Зв'язки до медіа
+  animes CharacterOnAnime[]
+  mangas CharacterOnManga[]
+
+  /// Альтернативні імена персонажа для пошуку та уніфікації
+  aliases CharacterAlias[]
+
+  /// Хто озвучував персонажа
+  voices CharacterVoice[]
+
+  /// Коментарі до персонажа
+  comments Comment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([nameUa])
+  @@index([nameEn])
+  @@index([nameJp])
+  @@index([normalizedName])
+}
+
+/// Люди
+model People {
+  /// Ідентифікатор людини
+  id Int @id @default(autoincrement())
+
+  /// Повне ім'я людини
+  nameUa         String?
+  nameEn         String
+  nameJp         String?
+  normalizedName String  @default("")
+
+  /// Альтернативне ім'я людини
+  altName String?
+
+  /// Біографія людини
+  biography String?
+  /// День народження людини
+  birthday  DateTime?
+
+  /// Інше (такі як його x.com і все таке)
+  other    String?
+  /// Зображення людини
+  imageUrl String?
+
+  /// Зв'язки до медіа
+  animeWorks PeopleOnAnime[]
+  mangaWorks PeopleOnManga[]
+
+  /// Альтернативні імена людини для пошуку та уніфікації
+  aliases PersonAlias[]
+
+  /// Хто озвучував персонажа
+  voiceRoles CharacterVoice[]
+
+  /// Коментарі до людини
+  comments Comment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([nameUa])
+  @@index([nameEn])
+  @@index([nameJp])
+  @@index([normalizedName])
+}
+
+/// Альтернативні імена персонажів
+model CharacterAlias {
+  id Int @id @default(autoincrement())
+
+  characterId Int
+  character   Characters @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  name           String
+  normalizedName String
+  language       String?
+  source         String  @default("manual")
+  isPrimary      Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([characterId])
+  @@index([normalizedName])
+}
+
+/// Альтернативні імена людей
+model PersonAlias {
+  id Int @id @default(autoincrement())
+
+  peopleId Int
+  people   People @relation(fields: [peopleId], references: [id], onDelete: Cascade)
+
+  name           String
+  normalizedName String
+  language       String?
+  source         String  @default("manual")
+  isPrimary      Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([peopleId])
+  @@index([normalizedName])
+}
+
+/// Зв'язок персонажу до аніме
+model CharacterOnAnime {
+  characterId Int
+  animeId     Int
+  role        String?
+  note        String?
+
+  character Characters @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  anime     Anime      @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@id([characterId, animeId])
+  @@index([animeId])
+}
+
+/// Зв'язок персонажу до манги
+model CharacterOnManga {
+  characterId Int
+  mangaId     Int
+  role        String?
+  note        String?
+
+  character Characters @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  manga     Manga      @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+
+  @@id([characterId, mangaId])
+  @@index([mangaId])
+}
+
+/// Зв'язок людини до аніме
+model PeopleOnAnime {
+  peopleId Int
+  animeId  Int
+  roleType RoleType
+  note     String?
+
+  people People @relation(fields: [peopleId], references: [id], onDelete: Cascade)
+  anime  Anime  @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@id([peopleId, animeId, roleType])
+  @@index([animeId])
+  @@index([peopleId])
+}
+
+/// Зв'язок людини до манги
+model PeopleOnManga {
+  peopleId Int
+  mangaId  Int
+  roleType RoleType
+  note     String?
+
+  people People @relation(fields: [peopleId], references: [id], onDelete: Cascade)
+  manga  Manga  @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+
+  @@id([peopleId, mangaId, roleType])
+  @@index([mangaId])
+  @@index([peopleId])
+}
+
+/// Зв'язок озвучування персонажу аніме
+model CharacterVoice {
+  /// Ідентифікатор озвучування
+  id Int @id @default(autoincrement())
+
+  characterId Int
+  peopleId    Int
+
+  character Characters @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  people    People     @relation(fields: [peopleId], references: [id], onDelete: Cascade)
+
+  language String?
+  note     String?
+
+  @@index([characterId])
+  @@index([peopleId])
+}
+
+/// Відгуки
+model Review {
+  id Int @id @default(autoincrement())
+
+  /// Користувач
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Вибір між 2 медіа
+  animeId Int?
+  anime   Anime? @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  mangaId Int?
+  manga   Manga? @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+
+  /// Тема
+  title   String?
+  /// Контент відгуку
+  content String
+  /// Оцінка
+  score   Int? // 1..10
+
+  /// Коментар на відгук
+  comments  Comment[]
+  reactions ReviewReaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([animeId])
+  @@index([mangaId])
+}
+
+model ReviewReaction {
+  userId   String
+  reviewId Int
+
+  /// 1 = позитивна реакція, -1 = негативна реакція
+  value Int
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, reviewId])
+  @@index([reviewId])
+}
+
+model UserAnimeList {
+  userId  String
+  animeId Int
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anime Anime @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  status   String
+  episodes Int     @default(0)
+  score    Int?
+  note     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, animeId])
+  @@index([animeId])
+}
+
+model UserMangaList {
+  userId  String
+  mangaId Int
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  manga Manga @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+
+  status   String
+  volumes  Int     @default(0)
+  chapters Int     @default(0)
+  score    Int?
+  note     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, mangaId])
+  @@index([mangaId])
+}
+
+/// Коментарі
+model Comment {
+  id Int @id @default(autoincrement())
+
+  /// Користувач
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Контент коментару
+  content String
+
+  /// Коментар у відгу
+  reviewId Int?
+  review   Review? @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  /// вибір
+  animeId Int?
+  anime   Anime? @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  mangaId Int?
+  manga   Manga? @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+
+  characterId Int?
+  character   Characters? @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  peopleId Int?
+  people   People? @relation(fields: [peopleId], references: [id], onDelete: Cascade)
+
+  /// Відповідь на коментар
+  parentId Int?
+  parent   Comment?  @relation("CommentToComment", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  Comment[] @relation("CommentToComment")
+
+  /// Сповіщення, прив'язані до цього коментаря (каскадне видалення)
+  notifications Notification[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([reviewId])
+  @@index([animeId])
+  @@index([mangaId])
+  @@index([characterId])
+  @@index([peopleId])
+  @@index([parentId])
+}
+
+/// Улюблене
+model Favorite {
+  id Int @id @default(autoincrement())
+
+  /// Користувач
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Вибір що додати в улюблене
+  targetType ContentType
+  targetId   Int
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, targetType, targetId])
+  @@index([targetType, targetId])
+  @@index([userId])
+}
+
+model RecommendationFeedback {
+  id Int @id @default(autoincrement())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  targetType ContentType
+  targetId   Int
+  action     RecommendationFeedbackAction
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, targetType, targetId])
+  @@index([targetType, targetId])
+  @@index([userId, action])
+}
+
+/// Користувацькі виключення з рекомендацій
+model UserContentExclusion {
+  id Int @id @default(autoincrement())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  kind  ExclusionKind
+  refId Int
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, kind, refId])
+  @@index([userId])
+}
+
+// TODO: фіча колекцій ще не реалізована — тимчасово вимкнено; розкоментувати, коли буде логіка.
+// /// Коллекції
+// model Collection {
+//   id Int @id @default(autoincrement())
+//
+//   /// Користувач
+//   userId String
+//   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+//
+//   /// Тема колекції
+//   title       String
+//   /// Опис колекції
+//   description String?
+//   /// Чи публічна колекція?
+//   isPublic    Boolean @default(false)
+//
+//   /// Що входить
+//   items CollectionItem[]
+//
+//   createdAt DateTime @default(now())
+//   updatedAt DateTime @updatedAt
+//
+//   @@index([userId])
+// }
+
+// /// Вміст коллекції
+// model CollectionItem {
+//   id Int @id @default(autoincrement())
+//
+//   /// Колекція
+//   collectionId Int
+//   collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+//
+//   /// Що має увійти
+//   targetType ContentType
+//   targetId   Int
+//
+//   /// Порядок сортування
+//   order Int?
+//
+//   createdAt DateTime @default(now())
+//
+//   @@unique([collectionId, targetType, targetId])
+//   @@index([targetType, targetId])
+//   @@index([collectionId])
+// }
+
+/// Сповіщення
+model Notification {
+  id Int @id @default(autoincrement())
+
+  /// Користувач
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Тип та параметр сповіщення
+  type  NotificationType
+  title String?
+  body  String?
+
+  /// Який тип
+  targetType ContentType?
+  targetId   Int?
+
+  /// Хто спричинив дію
+  actorId String?
+  actor   User?   @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  /// Прив'язка до коментаря-відповіді (каскадне видалення разом із коментарем)
+  commentId Int?
+  comment   Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  /// Статус прочитано
+  isRead Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
+  @@index([targetType, targetId])
+  @@index([commentId])
+}

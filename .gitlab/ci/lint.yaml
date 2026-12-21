@@ -1,0 +1,13 @@
+# Стадія 1 — статичний аналіз коду (ESLint).
+lint:
+  stage: lint
+  variables:
+    # Заглушка лише щоб завантажився prisma.config.ts (generate до БД не підключається).
+    DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - npm ci --cache .npm --prefer-offline
+    - npx prisma generate
+    - npm run lint
