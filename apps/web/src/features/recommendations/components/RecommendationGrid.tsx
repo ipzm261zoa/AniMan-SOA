@@ -8,7 +8,7 @@ import {Card} from "@/components/ui/Card";
 import {buttonClasses} from "@/components/ui/button";
 import {CaretDownIcon} from "@/components/ui/icons";
 import {getImageSrc, getMediaTitle} from "@/lib/helpers/display";
-import type {RecommendationItem} from "@/features/recommendations/data/recommendations";
+import type {RecommendationItem} from "@/features/recommendations/data/recommendationTypes";
 
 type Props = {
     items: RecommendationItem[];

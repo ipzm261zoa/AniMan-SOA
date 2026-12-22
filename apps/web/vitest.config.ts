@@ -35,13 +35,6 @@ export default defineConfig({
                 "src/features/search/data/searchHistory.ts",
                 "src/features/search/data/searchSources.ts",
                 "src/features/search/data/vocabulary.ts",
-                // Оркестрація рекомендацій (DB-пайплайн) — покривається integration-тестом recommendation-system
-                "src/features/recommendations/data/recommendations.ts",
-                "src/features/recommendations/data/animeRecommendations.ts",
-                "src/features/recommendations/data/mangaRecommendations.ts",
-                "src/features/recommendations/data/userPreferenceProfile.ts",
-                "src/features/recommendations/data/recommendationReasons.ts",
-                "src/features/recommendations/data/contentExclusions.ts",
                 // Файли лише з типами (без виконуваного коду)
                 "src/features/recommendations/data/recommendationTypes.ts",
                 "src/features/search/ai-types.ts",

@@ -1,0 +1,275 @@
+// Схема сервісу рекомендацій: дві власні таблиці та проєкція таблиць ядра лише для читання.
+//
+// УВАГА: міграції єдиної бази веде ядро (apps/web/prisma). Не запускайте тут
+// `prisma db push` чи `prisma migrate`: для Prisma решта таблиць і колонок бази «зайві».
+// Тому в prisma.config.ts навмисно не вказано адресу бази.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ContentType {
+  ANIME
+  MANGA
+  PEOPLE
+  CHARACTER
+}
+
+// ─────────── Власні таблиці ───────────
+
+enum RecommendationFeedbackAction {
+  INTERESTED
+  NOT_INTERESTED
+  HIDDEN
+}
+
+enum ExclusionKind {
+  GENRE
+  TAG
+}
+
+model RecommendationFeedback {
+  id         Int                          @id @default(autoincrement())
+  /// Ідентифікатори сутностей ядра без зв'язків.
+  userId     String
+  targetType ContentType
+  targetId   Int
+  action     RecommendationFeedbackAction
+  createdAt  DateTime                     @default(now())
+  updatedAt  DateTime                     @updatedAt
+
+  @@unique([userId, targetType, targetId])
+  @@index([targetType, targetId])
+  @@index([userId, action])
+}
+
+model UserContentExclusion {
+  id        Int           @id @default(autoincrement())
+  userId    String
+  kind      ExclusionKind
+  refId     Int
+  createdAt DateTime      @default(now())
+
+  @@unique([userId, kind, refId])
+  @@index([userId])
+}
+
+// ─────────── Дані ядра: лише читання, лише потрібні колонки ───────────
+// Запис у ці моделі блокує src/storage/database.ts.
+
+enum MediaRelationType {
+  PREQUEL
+  SEQUEL
+  ADAPTATION
+  SOURCE
+  SIDE_STORY
+  SPIN_OFF
+  ALTERNATIVE_VERSION
+  SUMMARY
+  OTHER
+}
+
+enum RoleType {
+  DIRECTOR
+  WRITER
+  ORIGINAL_CREATOR
+  ART
+  ANIMATION
+  MUSIC
+  PRODUCER
+  EDITING
+  OTHER
+  CHARACTER_DESIGN
+  PHOTOGRAPHY
+  SOUND
+  TRANSLATION
+  EFFECTS
+}
+
+model User {
+  id             String          @id
+  nickname       String          @unique
+  createdAt      DateTime
+  userAnimeLists UserAnimeList[]
+  userMangaLists UserMangaList[]
+  reviews        Review[]
+  favorites      Favorite[]
+}
+
+model Anime {
+  id              Int                  @id
+  titleUa         String?
+  titleRomaji     String
+  titleEn         String?
+  titleJp         String?
+  normalizedTitle String
+  rating          String?
+  kind            String
+  episodes        Int?
+  status          String
+  dateRelease     DateTime?
+  duration        Int?
+  studioId        Int?
+  updatedAt       DateTime
+  genres          AnimeGenreOnAnime[]
+  staff           PeopleOnAnime[]
+  titleAliases    MediaTitleAlias[]
+  reviews         Review[]
+  comments        Comment[]
+  userAnimeLists  UserAnimeList[]
+}
+
+model Manga {
+  id              Int                  @id
+  titleUa         String?
+  titleRomaji     String
+  titleEn         String?
+  titleJp         String?
+  normalizedTitle String
+  kind            String
+  chapters        Int?
+  volumes         Int?
+  dateRelease     DateTime?
+  status          String
+  publisherId     Int?
+  updatedAt       DateTime
+  genres          MangaGenreOnManga[]
+  staff           PeopleOnManga[]
+  titleAliases    MediaTitleAlias[]
+  reviews         Review[]
+  comments        Comment[]
+  userMangaLists  UserMangaList[]
+}
+
+model MediaTitleAlias {
+  id              Int    @id
+  animeId         Int?
+  anime           Anime? @relation(fields: [animeId], references: [id])
+  mangaId         Int?
+  manga           Manga? @relation(fields: [mangaId], references: [id])
+  normalizedTitle String
+}
+
+model Genre {
+  id     Int                 @id
+  name   String              @unique
+  animes AnimeGenreOnAnime[]
+  mangas MangaGenreOnManga[]
+}
+
+model AnimeGenreOnAnime {
+  animeId Int
+  anime   Anime @relation(fields: [animeId], references: [id])
+  genreId Int
+  genre   Genre @relation(fields: [genreId], references: [id])
+
+  @@id([animeId, genreId])
+}
+
+model MangaGenreOnManga {
+  mangaId Int
+  manga   Manga @relation(fields: [mangaId], references: [id])
+  genreId Int
+  genre   Genre @relation(fields: [genreId], references: [id])
+
+  @@id([mangaId, genreId])
+}
+
+model PeopleOnAnime {
+  peopleId Int
+  animeId  Int
+  roleType RoleType
+  anime    Anime    @relation(fields: [animeId], references: [id])
+
+  @@id([peopleId, animeId, roleType])
+}
+
+model PeopleOnManga {
+  peopleId Int
+  mangaId  Int
+  roleType RoleType
+  manga    Manga    @relation(fields: [mangaId], references: [id])
+
+  @@id([peopleId, mangaId, roleType])
+}
+
+model MediaRelation {
+  id           Int               @id
+  fromAnimeId  Int?
+  fromMangaId  Int?
+  toAnimeId    Int?
+  toMangaId    Int?
+  relationType MediaRelationType
+}
+
+model UserAnimeList {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  animeId   Int
+  anime     Anime    @relation(fields: [animeId], references: [id])
+  status    String
+  episodes  Int
+  score     Int?
+  updatedAt DateTime
+
+  @@id([userId, animeId])
+}
+
+model UserMangaList {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  mangaId   Int
+  manga     Manga    @relation(fields: [mangaId], references: [id])
+  status    String
+  volumes   Int
+  chapters  Int
+  score     Int?
+  updatedAt DateTime
+
+  @@id([userId, mangaId])
+}
+
+model Review {
+  id        Int              @id
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  animeId   Int?
+  anime     Anime?           @relation(fields: [animeId], references: [id])
+  mangaId   Int?
+  manga     Manga?           @relation(fields: [mangaId], references: [id])
+  score     Int?
+  updatedAt DateTime
+  reactions ReviewReaction[]
+}
+
+model ReviewReaction {
+  userId    String
+  reviewId  Int
+  review    Review   @relation(fields: [reviewId], references: [id])
+  value     Int
+  createdAt DateTime
+
+  @@id([userId, reviewId])
+}
+
+model Favorite {
+  id         Int         @id
+  userId     String
+  user       User        @relation(fields: [userId], references: [id])
+  targetType ContentType
+  targetId   Int
+  createdAt  DateTime
+}
+
+model Comment {
+  id      Int    @id
+  animeId Int?
+  anime   Anime? @relation(fields: [animeId], references: [id])
+  mangaId Int?
+  manga   Manga? @relation(fields: [mangaId], references: [id])
+}

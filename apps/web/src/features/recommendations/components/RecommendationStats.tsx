@@ -1,4 +1,4 @@
-import {CANDIDATE_LIMIT, type RecommendationStatsData} from "@/features/recommendations/data/recommendations";
+import {RECOMMENDATION_CANDIDATE_LIMIT, type RecommendationStatsData} from "@animan/contracts";
 
 type Props = {
     stats: RecommendationStatsData;
@@ -29,7 +29,7 @@ export default function RecommendationStats({stats}: Props) {
                 <div>
                     <h2 className="text-lg font-bold text-am-ink">Статистика рекомендацій</h2>
                     <p className="mt-1 text-sm text-am-ink-3">
-                        Система перевіряє до {formatCount(CANDIDATE_LIMIT)} кандидатів і прибирає твори, які вже є у списку, крім запланованих.
+                        Система перевіряє до {formatCount(RECOMMENDATION_CANDIDATE_LIMIT)} кандидатів і прибирає твори, які вже є у списку, крім запланованих.
                     </p>
                 </div>
                 {stats.droppedRelatedExclusionCount > 0 && (

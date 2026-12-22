@@ -1,10 +1,11 @@
+import {
+    DEFAULT_RECOMMENDATION_SETTINGS,
+    type RecommendationPreferenceChoice,
+    type RecommendationSettings,
+} from "@animan/contracts";
+import {normalizeGenreIds} from "@/features/recommendations/helpers/genreIds";
 import {parseCatalogFilters} from "@/lib/helpers/catalog";
 import type {CatalogFilters, CatalogSearchParams} from "@/lib/helpers/catalog";
-import type {
-    RecommendationPreferenceChoice,
-    RecommendationSettings,
-} from "@/features/recommendations/data/recommendationTypes";
-import {DEFAULT_RECOMMENDATION_SETTINGS} from "@/features/recommendations/data/recommendationWeights";
 
 export type RecommendationFilters = CatalogFilters;
 export type RecommendationSearchParams = CatalogSearchParams;
@@ -43,14 +44,6 @@ function getArrayParam(searchParams: RecommendationSearchParams, key: string): s
     return typeof value === "string" && value !== "" ? [value] : [];
 }
 
-function getGenreIdParam(searchParams: RecommendationSearchParams, key: string): number[] {
-    const ids = getArrayParam(searchParams, key)
-        .map((raw) => Number(raw))
-        .filter((id) => Number.isInteger(id) && id > 0);
-
-    return [...new Set(ids)];
-}
-
 function getChoiceParam(searchParams: RecommendationSearchParams, key: string): RecommendationPreferenceChoice {
     const value = getParam(searchParams, key);
 
@@ -80,9 +73,9 @@ export function parseRecommendationSettings(searchParams: RecommendationSearchPa
         ? rawMethod
         : DEFAULT_RECOMMENDATION_SETTINGS.method;
 
-    const boostGenreIds = getGenreIdParam(searchParams, "boostGenre");
+    const boostGenreIds = normalizeGenreIds(getArrayParam(searchParams, "boostGenre"));
     const boostSet = new Set(boostGenreIds);
-    const muteGenreIds = getGenreIdParam(searchParams, "muteGenre").filter((id) => !boostSet.has(id));
+    const muteGenreIds = normalizeGenreIds(getArrayParam(searchParams, "muteGenre")).filter((id) => !boostSet.has(id));
 
     return {
         method,

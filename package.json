@@ -11,6 +11,8 @@
   "scripts": {
     "dev": "npm run dev -w @animan/web",
     "dev:notifications": "npm run dev -w @animan/notification-service",
+    "dev:recommendations": "npm run dev -w @animan/recommendation-service",
+    "generate": "npm run generate --workspaces --if-present",
     "build": "npm run build -w @animan/web",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",

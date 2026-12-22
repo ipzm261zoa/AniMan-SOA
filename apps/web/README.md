@@ -99,7 +99,6 @@ npm run test:integration  # інтеграційні тести (потрібн�
 | `npm run test:integration` | Інтеграційні тести (жива БД) |
 | `npm run anilist:sync` | Синхронізація розкладу серій з AniList |
 | `npm run media:quality` | Аудит якості медіаданих |
-| `npm run recommendations:evaluate` | Офлайн-оцінка якості рекомендацій |
 
 ## CI/CD
 

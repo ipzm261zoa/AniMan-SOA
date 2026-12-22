@@ -1,6 +1,7 @@
 import {animeCardSelect, mangaCardSelect} from "@/types/payloads";
 import {ANIME_LIST_STATUSES, MANGA_LIST_STATUSES} from "@/lib/helpers/mediaList";
 import {prisma} from "@/lib/prisma";
+import {withServiceFallback} from "@/lib/services/serviceFallback";
 import {getUserRecommendations} from "@/features/recommendations/data/recommendations";
 import type {RecommendationItem} from "@/features/recommendations/data/recommendationTypes";
 
@@ -68,9 +69,9 @@ function toStatusSummary(
 }
 
 export async function getHomeQuickRecommendations(userId: string): Promise<RecommendationItem[]> {
-    const result = await getUserRecommendations(userId);
+    const result = await withServiceFallback(() => getUserRecommendations(userId), null);
 
-    if (!result.stats.hasEnoughData) {
+    if (!result?.stats.hasEnoughData) {
         return [];
     }
 

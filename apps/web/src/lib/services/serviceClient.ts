@@ -23,7 +23,7 @@ export type ServiceClientConfig = {
 };
 
 export type ServiceClient = {
-    request<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T>;
+    request<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T>;
 };
 
 /// Спільна основа HTTP-клієнтів: адреса, внутрішній токен, тайм-аут і єдиний тип помилки.

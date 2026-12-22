@@ -4,29 +4,13 @@ import NotificationList from "@/features/notifications/components/NotificationLi
 import {getNotificationCounts, getNotifications} from "@/features/notifications/data/notifications";
 import {getCurrentUser} from "@/lib/auth";
 import {buildMetadata} from "@/lib/helpers/metadata";
-import {ServiceError} from "@/lib/services/serviceClient";
+import {withServiceFallback} from "@/lib/services/serviceFallback";
 
 export const metadata = buildMetadata({
     title: "Сповіщення",
     description: "Ваші сповіщення на AniMan.",
     noindex: true,
 });
-
-async function loadNotifications(userId: string) {
-    try {
-        const [page, counts] = await Promise.all([getNotifications(userId), getNotificationCounts(userId)]);
-
-        return {page, counts};
-    } catch (error) {
-        if (!(error instanceof ServiceError)) {
-            throw error;
-        }
-
-        console.error(error);
-
-        return null;
-    }
-}
 
 export default async function NotificationsPage() {
     const user = await getCurrentUser();
@@ -35,17 +19,22 @@ export default async function NotificationsPage() {
         redirect("/auth/login?next=/notifications");
     }
 
-    const data = await loadNotifications(user.id);
+    const data = await withServiceFallback(
+        () => Promise.all([getNotifications(user.id), getNotificationCounts(user.id)]),
+        null,
+    );
 
     if (!data) {
         return <EmptyState message="Спробуйте оновити сторінку за кілька хвилин." title="Сповіщення тимчасово недоступні" />;
     }
 
+    const [page, counts] = data;
+
     return (
         <NotificationList
-            counts={data.counts}
-            initialHasMore={data.page.hasMore}
-            initialNotifications={data.page.notifications}
+            counts={counts}
+            initialHasMore={page.hasMore}
+            initialNotifications={page.notifications}
         />
     );
 }

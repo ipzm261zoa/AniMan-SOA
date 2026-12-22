@@ -7,7 +7,9 @@ import {Breadcrumbs} from "@/components/ui/Breadcrumbs";
 import {getCurrentUser} from "@/lib/auth";
 import {prisma} from "@/lib/prisma";
 import {getAllGenres} from "@/lib/data/genre";
-import {getUserExcludedGenreIds} from "@/features/recommendations/data/contentExclusions";
+import {EmptyState} from "@/components/ui/StateBlocks";
+import {recommendationClient} from "@/lib/services/recommendationClient";
+import {withServiceFallback} from "@/lib/services/serviceFallback";
 
 export const metadata = buildMetadata({
     title: "Налаштування",
@@ -22,9 +24,9 @@ export default async function ProfileSettingsPage() {
         redirect("/auth/login?next=/profile/settings");
     }
 
-    const [genres, excludedGenreIds, account] = await Promise.all([
+    const [genres, excluded, account] = await Promise.all([
         getAllGenres(),
-        getUserExcludedGenreIds(user.id),
+        withServiceFallback(() => recommendationClient.excludedGenres(user.id), null),
         prisma.user.findUnique({where: {id: user.id}, select: {password: true}}),
     ]);
     const hasPassword = Boolean(account?.password);
@@ -39,10 +41,15 @@ export default async function ProfileSettingsPage() {
             />
             <h1 className="text-2xl font-semibold text-black">Налаштування профілю</h1>
             <ProfileSettingsForm passwordSlot={<PasswordSettingsForm hasPassword={hasPassword} />} user={user} />
-            <RecommendationExclusionsSettings
-                genres={genres.map((genre) => ({id: genre.id, name: genre.name}))}
-                initialExcludedGenreIds={excludedGenreIds}
-            />
+            {/* Без поточного списку форму не показуємо: збереження стерло б наявні виключення. */}
+            {excluded ? (
+                <RecommendationExclusionsSettings
+                    genres={genres.map((genre) => ({id: genre.id, name: genre.name}))}
+                    initialExcludedGenreIds={excluded.genreIds}
+                />
+            ) : (
+                <EmptyState message="Спробуйте оновити сторінку за кілька хвилин." title="Налаштування рекомендацій тимчасово недоступні" />
+            )}
         </section>
     );
 }

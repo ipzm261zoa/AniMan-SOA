@@ -7,6 +7,7 @@ import RecommendationFilterDrawer from "@/features/recommendations/components/Re
 import RecommendationFilters from "@/features/recommendations/components/RecommendationFilters";
 import RecommendationGrid from "@/features/recommendations/components/RecommendationGrid";
 import RecommendationStats from "@/features/recommendations/components/RecommendationStats";
+import RecommendationsUnavailable from "@/features/recommendations/components/RecommendationsUnavailable";
 import {getUserRecommendations} from "@/features/recommendations/data/recommendations";
 import {
     parseRecommendationFilters,
@@ -16,6 +17,7 @@ import {
 import {getCurrentUser} from "@/lib/auth";
 import {getMangaCatalogOptions} from "@/lib/data/manga";
 import {buildMetadata} from "@/lib/helpers/metadata";
+import {withServiceFallback} from "@/lib/services/serviceFallback";
 
 type Props = {
     searchParams: Promise<RecommendationSearchParams>;
@@ -39,11 +41,13 @@ export default async function MangaRecommendationsPage({searchParams}: Props) {
     const settings = parseRecommendationSettings(params);
     const [options, recommendations] = await Promise.all([
         getMangaCatalogOptions(),
-        getUserRecommendations(user.id, {
-            mangaFilters: filters,
-            settings,
-        }),
+        withServiceFallback(() => getUserRecommendations(user.id, {mangaFilters: filters, settings}), null),
     ]);
+
+    if (!recommendations) {
+        return <RecommendationsUnavailable />;
+    }
+
     const listCount = recommendations.stats.animeListCount + recommendations.stats.mangaListCount;
     const activeFilterCount =
         filters.statuses.length

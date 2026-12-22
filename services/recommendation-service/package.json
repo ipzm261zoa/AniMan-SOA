@@ -1,0 +1,32 @@
+{
+  "name": "@animan/recommendation-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Сервіс рекомендацій AniMan",
+  "scripts": {
+    "generate": "prisma generate",
+    "dev": "tsx watch --env-file=.env src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --exclude \"**/integration/**\"",
+    "test:integration": "vitest run tests/integration",
+    "evaluate": "tsx --env-file=.env scripts/evaluation.ts",
+    "calibrate": "tsx --env-file=.env scripts/calibration.ts",
+    "signals": "tsx --env-file=.env scripts/affinity-backfill.ts"
+  },
+  "dependencies": {
+    "@animan/contracts": "0.1.0",
+    "@animan/service-kit": "0.1.0",
+    "@prisma/adapter-pg": "^7.8.0",
+    "@prisma/client": "^7.8.0",
+    "pg": "^8.20.0",
+    "tsx": "^4.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25",
+    "prisma": "^7.8.0",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.7"
+  }
+}

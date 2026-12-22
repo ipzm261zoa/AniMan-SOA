@@ -1,11 +1,10 @@
+import {isRecommendationFeedbackAction, type MediaRef} from "@animan/contracts";
 import {revalidatePath} from "next/cache";
 import {NextResponse} from "next/server";
 import {getCurrentUser} from "@/lib/auth";
 import {prisma} from "@/lib/prisma";
-import {
-    isRecommendationFeedbackAction,
-    toRecommendationFeedbackTargetType,
-} from "@/features/recommendations/helpers/recommendationFeedback";
+import {recommendationClient} from "@/lib/services/recommendationClient";
+import {withServiceErrors} from "@/lib/services/serviceErrorResponse";
 
 type FeedbackBody = {
     type?: unknown;
@@ -13,34 +12,23 @@ type FeedbackBody = {
     action?: unknown;
 };
 
-async function mediaExists(targetType: "ANIME" | "MANGA", targetId: number) {
-    if (targetType === "ANIME") {
-        return Boolean(await prisma.anime.findUnique({where: {id: targetId}, select: {id: true}}));
-    }
+async function mediaExists({type, id}: MediaRef) {
+    const query = {where: {id}, select: {id: true}};
 
-    return Boolean(await prisma.manga.findUnique({where: {id: targetId}, select: {id: true}}));
+    return Boolean(type === "anime" ? await prisma.anime.findUnique(query) : await prisma.manga.findUnique(query));
 }
 
-function getMediaPath(targetType: "ANIME" | "MANGA", targetId: number) {
-    return targetType === "ANIME" ? `/anime/${targetId}` : `/manga/${targetId}`;
-}
-
-function revalidateFeedbackPaths(targetType: "ANIME" | "MANGA", targetId: number) {
+function revalidateFeedbackPaths({type, id}: MediaRef) {
     revalidatePath("/recommendations");
     revalidatePath("/recommendations/anime");
     revalidatePath("/recommendations/manga");
-    revalidatePath(getMediaPath(targetType, targetId));
+    revalidatePath(`/${type}/${id}`);
 }
 
-function parseBody(body: FeedbackBody) {
-    const targetType = toRecommendationFeedbackTargetType(body.type);
-    const targetId = Number(body.mediaId);
+function parseTarget({type, mediaId}: FeedbackBody): MediaRef | null {
+    const id = Number(mediaId);
 
-    if (!targetType || !Number.isInteger(targetId) || targetId <= 0) {
-        return null;
-    }
-
-    return {targetType, targetId};
+    return (type === "anime" || type === "manga") && Number.isInteger(id) && id > 0 ? {type, id} : null;
 }
 
 export async function POST(request: Request) {
@@ -51,41 +39,23 @@ export async function POST(request: Request) {
     }
 
     const body = (await request.json()) as FeedbackBody;
-    const target = parseBody(body);
+    const target = parseTarget(body);
+    const {action} = body;
 
-    if (!target || !isRecommendationFeedbackAction(body.action)) {
+    if (!target || !isRecommendationFeedbackAction(action)) {
         return NextResponse.json({error: "Некоректний feedback"}, {status: 400});
     }
 
-    if (!await mediaExists(target.targetType, target.targetId)) {
+    if (!await mediaExists(target)) {
         return NextResponse.json({error: "Твір не знайдено"}, {status: 404});
     }
 
-    const feedback = await prisma.recommendationFeedback.upsert({
-        where: {
-            userId_targetType_targetId: {
-                userId: user.id,
-                targetType: target.targetType,
-                targetId: target.targetId,
-            },
-        },
-        create: {
-            userId: user.id,
-            targetType: target.targetType,
-            targetId: target.targetId,
-            action: body.action,
-        },
-        update: {
-            action: body.action,
-        },
-        select: {
-            action: true,
-        },
+    return withServiceErrors(async () => {
+        await recommendationClient.setFeedback(user.id, target, {action});
+        revalidateFeedbackPaths(target);
+
+        return NextResponse.json({success: true, feedback: {action}});
     });
-
-    revalidateFeedbackPaths(target.targetType, target.targetId);
-
-    return NextResponse.json({success: true, feedback});
 }
 
 export async function DELETE(request: Request) {
@@ -95,22 +65,16 @@ export async function DELETE(request: Request) {
         return NextResponse.json({error: "Потрібно увійти"}, {status: 401});
     }
 
-    const body = (await request.json()) as FeedbackBody;
-    const target = parseBody(body);
+    const target = parseTarget((await request.json()) as FeedbackBody);
 
     if (!target) {
         return NextResponse.json({error: "Некоректний feedback"}, {status: 400});
     }
 
-    await prisma.recommendationFeedback.deleteMany({
-        where: {
-            userId: user.id,
-            targetType: target.targetType,
-            targetId: target.targetId,
-        },
+    return withServiceErrors(async () => {
+        await recommendationClient.removeFeedback(user.id, target);
+        revalidateFeedbackPaths(target);
+
+        return NextResponse.json({success: true, feedback: null});
     });
-
-    revalidateFeedbackPaths(target.targetType, target.targetId);
-
-    return NextResponse.json({success: true, feedback: null});
 }

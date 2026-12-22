@@ -1,7 +1,7 @@
 import {MAX_EVENT_RECIPIENTS, SERVICE_TOKEN_HEADER} from "@animan/contracts";
+import {loadConfig} from "@animan/service-kit";
 import {beforeEach, describe, expect, it} from "vitest";
 import {buildApp} from "../src/app";
-import {loadConfig} from "../src/config";
 import {createMemoryRepository} from "./memoryRepository";
 
 const TOKEN = "test-token";
@@ -150,8 +150,8 @@ describe("збої і налаштування", () => {
     });
 
     it("не стартує без обов'язкових змінних", () => {
-        expect(() => loadConfig({DATABASE_URL: "x"})).toThrow("SERVICE_TOKEN");
-        expect(() => loadConfig({SERVICE_TOKEN: "x"})).toThrow("DATABASE_URL");
-        expect(loadConfig({DATABASE_URL: "x", SERVICE_TOKEN: "y"})).toMatchObject({host: "127.0.0.1", port: 4001});
+        expect(() => loadConfig(4001, {DATABASE_URL: "x"})).toThrow("SERVICE_TOKEN");
+        expect(() => loadConfig(4001, {SERVICE_TOKEN: "x"})).toThrow("DATABASE_URL");
+        expect(loadConfig(4001, {DATABASE_URL: "x", SERVICE_TOKEN: "y"})).toMatchObject({host: "127.0.0.1", port: 4001});
     });
 });

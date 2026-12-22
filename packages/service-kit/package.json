@@ -1,0 +1,14 @@
+{
+  "name": "@animan/service-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Спільна основа HTTP-сервісів AniMan",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@animan/contracts": "0.1.0",
+    "fastify": "^5.12.10"
+  }
+}

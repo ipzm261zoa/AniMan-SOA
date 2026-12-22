@@ -3,7 +3,7 @@
 import {useState} from "react";
 import Card from "@/components/media/Card";
 import RecommendationGrid from "@/features/recommendations/components/RecommendationGrid";
-import type {RecommendationItem} from "@/features/recommendations/data/recommendations";
+import type {RecommendationItem} from "@/features/recommendations/data/recommendationTypes";
 
 export type RecommendationRailTab = {
     key: string;

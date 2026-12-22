@@ -1,13 +1,11 @@
-import {createHash, timingSafeEqual} from "node:crypto";
 import {
     type AnnouncementEvent,
     type CommentReplyEvent,
     MAX_EVENT_RECIPIENTS,
     type NewEpisodeEvent,
     type NotificationTab,
-    SERVICE_TOKEN_HEADER,
 } from "@animan/contracts";
-import Fastify, {type FastifyInstance} from "fastify";
+import {createServiceApp} from "@animan/service-kit";
 import type {NotificationRepository} from "./repository";
 import {createNotificationService} from "./service";
 
@@ -50,16 +48,6 @@ const announcementBody = {
     properties: {recipientIds, title: text, body: text},
 } as const;
 
-function sameToken(received: unknown, expected: string): boolean {
-    if (typeof received !== "string") {
-        return false;
-    }
-
-    const digest = (value: string) => createHash("sha256").update(value).digest();
-
-    return timingSafeEqual(digest(received), digest(expected));
-}
-
 type UserParams = {userId: string};
 type ItemParams = {userId: string; id: number};
 
@@ -67,30 +55,15 @@ export function buildApp(options: {
     repository: NotificationRepository;
     serviceToken: string;
     logger?: boolean;
-}): FastifyInstance {
-    const app = Fastify({logger: options.logger ?? false});
+}) {
     const service = createNotificationService(options.repository);
 
-    app.setErrorHandler((error: Error & {statusCode?: number}, request, reply) => {
-        const status = error.statusCode ?? 500;
-
-        if (status >= 500) {
-            request.log.error(error);
-        }
-
-        return reply.status(status).send({error: status >= 500 ? "Внутрішня помилка сервісу" : error.message});
-    });
-
-    app.get("/health", async () => ({status: "ok", service: "notification-service"}));
-
-    app.register(
-        async (api) => {
-            api.addHook("onRequest", async (request, reply) => {
-                if (!sameToken(request.headers[SERVICE_TOKEN_HEADER], options.serviceToken)) {
-                    return reply.status(401).send({error: "Невірний токен сервісу"});
-                }
-            });
-
+    return createServiceApp({
+        name: "notification-service",
+        serviceToken: options.serviceToken,
+        logger: options.logger,
+        onClose: () => options.repository.close(),
+        routes: (api) => {
             api.get<{Params: UserParams; Querystring: {tab: NotificationTab; cursorId?: number}}>(
                 "/users/:userId/notifications",
                 {schema: {params: userParams, querystring: listQuery}},
@@ -157,10 +130,5 @@ export function buildApp(options: {
                 async ({body}, reply) => reply.status(201).send(await service.announcement(body)),
             );
         },
-        {prefix: "/v1"},
-    );
-
-    app.addHook("onClose", () => options.repository.close());
-
-    return app;
+    });
 }

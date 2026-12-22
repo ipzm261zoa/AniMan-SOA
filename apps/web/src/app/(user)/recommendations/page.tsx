@@ -9,10 +9,13 @@ import RecommendationEmptyState from "@/features/recommendations/components/Reco
 import RecommendationRailTabs from "@/features/recommendations/components/RecommendationRailTabs";
 import type {RecommendationRailTab} from "@/features/recommendations/components/RecommendationRailTabs";
 import RecommendationStats from "@/features/recommendations/components/RecommendationStats";
+import RecommendationsUnavailable from "@/features/recommendations/components/RecommendationsUnavailable";
 import {getUserRecommendations} from "@/features/recommendations/data/recommendations";
+import {normalizeGenreIds} from "@/features/recommendations/helpers/genreIds";
 import {getGenresByPopularity} from "@/lib/data/genre";
 import {getCurrentUser} from "@/lib/auth";
 import {buildMetadata} from "@/lib/helpers/metadata";
+import {withServiceFallback} from "@/lib/services/serviceFallback";
 
 export const metadata = buildMetadata({
     title: "Рекомендації",
@@ -28,16 +31,19 @@ export default async function RecommendationsPage() {
     }
 
     const seedCookie = (await cookies()).get("rec_seed_genres")?.value ?? "";
-    const seedGenreIds = seedCookie
-        ? seedCookie.split(",").map((value) => Number(value)).filter((id) => Number.isInteger(id) && id > 0)
-        : [];
+    const seedGenreIds = normalizeGenreIds(seedCookie.split(","));
     const [recommendations, genres] = await Promise.all([
-        getUserRecommendations(user.id, {
-            includeRails: true,
-            coldStart: seedGenreIds.length > 0 ? {genreIds: seedGenreIds} : undefined,
-        }),
+        withServiceFallback(
+            () => getUserRecommendations(user.id, {includeRails: true, coldStartGenreIds: seedGenreIds}),
+            null,
+        ),
         getGenresByPopularity(),
     ]);
+
+    if (!recommendations) {
+        return <RecommendationsUnavailable />;
+    }
+
     const genreNameById = new Map(genres.map((genre) => [genre.id, genre.name]));
     const listCount = recommendations.stats.animeListCount + recommendations.stats.mangaListCount;
     const rails = recommendations.rails;

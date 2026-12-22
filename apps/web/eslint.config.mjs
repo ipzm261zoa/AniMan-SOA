@@ -11,6 +11,9 @@ export default defineConfig([
       "no-restricted-syntax": ["error", {
         selector: "MemberExpression[object.name='prisma'][property.name='notification']",
         message: "Таблицею Notification володіє notification-service. Використовуйте notificationClient.",
+      }, {
+        selector: "MemberExpression[object.name='prisma'][property.name=/^(recommendationFeedback|userContentExclusion)$/]",
+        message: "Цією таблицею володіє recommendation-service. Використовуйте recommendationClient.",
       }],
     },
   },

@@ -1,13 +1,9 @@
+import type {CandidateCriteria, NumberRange} from "@animan/contracts";
 import type {Prisma} from "@/generated/prisma/client";
 import {normalizeMediaTitle} from "@/lib/helpers/mediaTitle";
 
 export type CatalogSearchParams = Record<string, string | string[] | undefined>;
 export type CatalogMediaType = "anime" | "manga";
-
-type NumberRange = {
-    min?: number;
-    max?: number;
-};
 
 export type CatalogRangeOption = {
     value: string;
@@ -309,6 +305,29 @@ function createNumberRangeClauses(field: "episodes" | "duration", values: string
         .map(getRange)
         .filter((range): range is NumberRange => Boolean(range))
         .map((range) => ({[field]: createNumberRangeFilter(range)}));
+}
+
+/// Готує умови відбору для recommendation-service: коди фільтрів стають числовими межами.
+export function toCandidateCriteria(filters: CatalogFilters): CandidateCriteria {
+    const toRanges = (values: string[], getRange: (value: string) => NumberRange | null) =>
+        values.map(getRange).filter((range) => range !== null);
+    const normalized = normalizeMediaTitle(filters.query);
+
+    return {
+        query: normalized ? {text: filters.query, normalized} : null,
+        statuses: filters.statuses,
+        kinds: filters.kinds,
+        ratings: filters.ratings,
+        genreIds: filters.genreIds,
+        genreMode: filters.genreMode,
+        excludeGenreIds: filters.excludeGenreIds,
+        studioIds: filters.studioIds,
+        publisherIds: filters.publisherIds,
+        peopleIds: filters.peopleIds,
+        years: toRanges(filters.yearRanges, getYearRange),
+        episodes: toRanges(filters.episodeRanges, getEpisodeRange),
+        durations: toRanges(filters.durationRanges, getDurationRange),
+    };
 }
 
 export function buildAnimeWhere(filters: CatalogFilters, userId?: string | null): Prisma.AnimeWhereInput {

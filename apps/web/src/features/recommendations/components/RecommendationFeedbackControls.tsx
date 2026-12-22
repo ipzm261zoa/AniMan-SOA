@@ -3,7 +3,7 @@
 import {useRouter} from "next/navigation";
 import {useState} from "react";
 import type {ReactNode} from "react";
-import type {RecommendationFeedbackAction} from "@/generated/prisma/client";
+import type {RecommendationFeedbackAction} from "@animan/contracts";
 import {buttonClasses} from "@/components/ui/button";
 import {BookmarkIcon, CloseIcon, HeartIcon} from "@/components/ui/icons";
 

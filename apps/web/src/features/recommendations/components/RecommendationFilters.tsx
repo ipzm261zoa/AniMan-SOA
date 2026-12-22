@@ -10,7 +10,7 @@ import {
     YEAR_RANGE_OPTIONS,
 } from "@/lib/helpers/catalog";
 import type {CatalogFilterOptions, CatalogMediaType} from "@/lib/helpers/catalog";
-import type {RecommendationSettings} from "@/features/recommendations/data/recommendations";
+import type {RecommendationSettings} from "@animan/contracts";
 import type {RecommendationFilters as RecommendationFilterValues} from "@/features/recommendations/helpers/recommendationFilters";
 
 type Props = {

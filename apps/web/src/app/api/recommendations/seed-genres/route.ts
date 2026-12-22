@@ -1,5 +1,6 @@
 import {revalidatePath} from "next/cache";
 import {NextResponse} from "next/server";
+import {normalizeGenreIds} from "@/features/recommendations/helpers/genreIds";
 import {getCurrentUser} from "@/lib/auth";
 
 // Cookie зі стартовими жанрами для нових користувачів (cold-start). Зберігаємо без БД —
@@ -23,11 +24,7 @@ export async function POST(request: Request) {
         return NextResponse.json({error: "Некоректні дані"}, {status: 400});
     }
 
-    const genreIds = [...new Set(
-        body.genreIds
-            .map((value) => Number(value))
-            .filter((id) => Number.isInteger(id) && id > 0),
-    )].slice(0, 20);
+    const genreIds = normalizeGenreIds(body.genreIds).slice(0, 20);
 
     const response = NextResponse.json({success: true, genreIds});
 
