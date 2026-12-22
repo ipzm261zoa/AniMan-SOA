@@ -20,3 +20,8 @@ npm-debug.log*
 # tools
 .claude
 docs/superpowers/
+
+# Вимірювання швидкості
+sessions.csv
+*.jtl
+jmeter.log
