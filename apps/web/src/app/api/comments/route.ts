@@ -1,5 +1,5 @@
 import {revalidatePath} from "next/cache";
-import {NextResponse} from "next/server";
+import {after, NextResponse} from "next/server";
 import {COMMENT_PAGE_SIZE, COMMENT_REPLY_PAGE_SIZE, COMMENT_REPLY_PREVIEW_SIZE} from "@/features/comments/data/comments";
 import {COMMENT_ENTITY_COLUMN, type CommentEntityColumns, commentEntityColumns, type CommentEntityType, entityExists, toCommentEntityType} from "@/features/comments/helpers/commentTarget";
 import {notifyCommentReply} from "@/features/notifications/data/generate";
@@ -351,18 +351,21 @@ export async function POST(request: Request) {
     revalidateCommentTarget(target);
 
     if (parent && target.kind === "entity") {
-        try {
-            await notifyCommentReply({
-                replyCommentId: comment.id,
-                parentCommentId: parentId,
-                replier: {id: user.id, nickname: user.nickname},
-                entityType: target.type,
-                entityId: target.entityId,
-                content,
-            });
-        } catch {
-            // best-effort: не валимо створення коментаря через збій сповіщення
-        }
+        // Після відповіді клієнту: коментар не чекає на сервіс сповіщень і не залежить від його збоїв.
+        after(async () => {
+            try {
+                await notifyCommentReply({
+                    replyCommentId: comment.id,
+                    parentCommentId: parentId,
+                    replier: {id: user.id, nickname: user.nickname},
+                    entityType: target.type,
+                    entityId: target.entityId,
+                    content,
+                });
+            } catch (error) {
+                console.error("Не вдалося надіслати сповіщення про відповідь", error);
+            }
+        });
     }
 
     return NextResponse.json({success: true, comment});

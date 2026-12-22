@@ -1,5 +1,6 @@
 import {NextResponse} from "next/server";
 import {generateEpisodeNotifications} from "@/features/notifications/data/generate";
+import {withServiceErrors} from "@/lib/services/serviceErrorResponse";
 
 export async function GET(request: Request) {
     const secret = process.env.CRON_SECRET;
@@ -9,7 +10,9 @@ export async function GET(request: Request) {
         return NextResponse.json({error: "Недостатньо прав"}, {status: 401});
     }
 
-    const result = await generateEpisodeNotifications(new Date());
+    return withServiceErrors(async () => {
+        const result = await generateEpisodeNotifications(new Date());
 
-    return NextResponse.json({success: true, ...result});
+        return NextResponse.json({success: true, ...result});
+    });
 }

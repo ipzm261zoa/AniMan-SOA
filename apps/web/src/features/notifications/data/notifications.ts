@@ -1,9 +1,9 @@
-import type {ContentType, NotificationType} from "@/generated/prisma/client";
-import {type NotificationTab, tabTypes, typeToTab} from "@/features/notifications/helpers/notificationTabs";
+import type {NotificationCounts, NotificationRecord, NotificationTab} from "@animan/contracts";
 import {getImageSrc} from "@/lib/helpers/display";
 import {prisma} from "@/lib/prisma";
+import {notificationClient} from "@/lib/services/notificationClient";
 
-export const NOTIFICATIONS_PAGE_SIZE = 20;
+export type {NotificationCounts} from "@animan/contracts";
 
 export type NotificationListItem = {
     status: string;
@@ -12,15 +12,7 @@ export type NotificationListItem = {
     note: string | null;
 };
 
-export type NotificationItem = {
-    id: number;
-    type: NotificationType;
-    title: string | null;
-    body: string | null;
-    targetType: ContentType | null;
-    targetId: number | null;
-    isRead: boolean;
-    createdAt: string;
+export type NotificationItem = Omit<NotificationRecord, "actorId"> & {
     actor: {nickname: string; imageUrl: string | null} | null;
     // Збагачення лише для ANIME_NEW_EPISODE.
     episode: {
@@ -36,147 +28,112 @@ export type NotificationItem = {
     } | null;
 };
 
-export type NotificationCounts = {all: number; episode: number; reply: number; system: number};
+const isEpisode = (row: NotificationRecord): row is NotificationRecord & {targetId: number} =>
+    row.type === "ANIME_NEW_EPISODE" && Boolean(row.targetId);
 
+async function loadEpisodes(userId: string, rows: NotificationRecord[]) {
+    const animeIds = [...new Set(rows.filter(isEpisode).map((row) => row.targetId))];
+
+    if (animeIds.length === 0) {
+        return new Map<number, NonNullable<NotificationItem["episode"]>>();
+    }
+
+    const [animes, listItems] = await Promise.all([
+        prisma.anime.findMany({
+            where: {id: {in: animeIds}},
+            select: {
+                id: true,
+                imageUrl: true,
+                episodes: true,
+                kind: true,
+                rating: true,
+                dateRelease: true,
+                studios: {select: {name: true}},
+                genres: {select: {genre: {select: {name: true}}}},
+            },
+        }),
+        prisma.userAnimeList.findMany({
+            where: {userId, animeId: {in: animeIds}},
+            select: {animeId: true, status: true, episodes: true, score: true, note: true},
+        }),
+    ]);
+
+    const listMap = new Map(listItems.map(({animeId, ...item}) => [animeId, item]));
+
+    return new Map(
+        animes.map((anime) => [
+            anime.id,
+            {
+                animeId: anime.id,
+                poster: getImageSrc(anime),
+                kind: anime.kind,
+                year: anime.dateRelease ? anime.dateRelease.getFullYear() : null,
+                rating: anime.rating,
+                totalEpisodes: anime.episodes,
+                studio: anime.studios?.name ?? null,
+                genres: anime.genres.map((genreLink) => genreLink.genre.name),
+                listItem: listMap.get(anime.id) ?? null,
+            },
+        ]),
+    );
+}
+
+async function loadActors(rows: NotificationRecord[]) {
+    const actorIds = [...new Set(rows.flatMap((row) => row.actorId ?? []))];
+
+    if (actorIds.length === 0) {
+        return new Map<string, NonNullable<NotificationItem["actor"]>>();
+    }
+
+    const users = await prisma.user.findMany({
+        where: {id: {in: actorIds}},
+        select: {id: true, nickname: true, imageUrl: true},
+    });
+
+    return new Map(users.map(({id, ...actor}) => [id, actor]));
+}
+
+/// Сервіс віддає самі сповіщення, а дані про аніме, список і автора додає ядро.
 export async function getNotifications(
     userId: string,
     options?: {tab?: NotificationTab; cursorId?: number},
 ): Promise<{notifications: NotificationItem[]; hasMore: boolean}> {
-    const tab = options?.tab ?? "all";
-    const cursorId = options?.cursorId;
-    const types = tabTypes(tab);
-
-    const rows = await prisma.notification.findMany({
-        where: {
-            userId,
-            ...(types ? {type: {in: types}} : {}),
-            ...(cursorId && cursorId > 0 ? {id: {lt: cursorId}} : {}),
-        },
-        orderBy: {id: "desc"},
-        take: NOTIFICATIONS_PAGE_SIZE + 1,
-        select: {
-            id: true,
-            type: true,
-            title: true,
-            body: true,
-            targetType: true,
-            targetId: true,
-            isRead: true,
-            createdAt: true,
-            actor: {select: {nickname: true, imageUrl: true}},
-        },
+    const {items, hasMore} = await notificationClient.list(userId, {
+        tab: options?.tab ?? "all",
+        cursorId: options?.cursorId,
     });
+    const [episodes, actors] = await Promise.all([loadEpisodes(userId, items), loadActors(items)]);
 
-    const hasMore = rows.length > NOTIFICATIONS_PAGE_SIZE;
-    const page = rows.slice(0, NOTIFICATIONS_PAGE_SIZE);
+    return {
+        notifications: items.map((row) => {
+            const {actorId, ...notification} = row;
 
-    const animeIds = [
-        ...new Set(
-            page.filter((row) => row.type === "ANIME_NEW_EPISODE" && row.targetId).map((row) => row.targetId as number),
-        ),
-    ];
-
-    const [animes, listItems] =
-        animeIds.length > 0
-            ? await Promise.all([
-                prisma.anime.findMany({
-                    where: {id: {in: animeIds}},
-                    select: {
-                        id: true,
-                        imageUrl: true,
-                        episodes: true,
-                        kind: true,
-                        rating: true,
-                        dateRelease: true,
-                        studios: {select: {name: true}},
-                        genres: {select: {genre: {select: {name: true}}}},
-                    },
-                }),
-                prisma.userAnimeList.findMany({
-                    where: {userId, animeId: {in: animeIds}},
-                    select: {animeId: true, status: true, episodes: true, score: true, note: true},
-                }),
-            ])
-            : [[], []];
-
-    const animeMap = new Map(animes.map((anime) => [anime.id, anime]));
-    const listMap = new Map(listItems.map((item) => [item.animeId, item]));
-
-    const notifications: NotificationItem[] = page.map((row) => {
-        let episode: NotificationItem["episode"] = null;
-
-        if (row.type === "ANIME_NEW_EPISODE" && row.targetId) {
-            const anime = animeMap.get(row.targetId);
-
-            if (anime) {
-                const listItem = listMap.get(row.targetId);
-                episode = {
-                    animeId: anime.id,
-                    poster: getImageSrc(anime),
-                    kind: anime.kind,
-                    year: anime.dateRelease ? anime.dateRelease.getFullYear() : null,
-                    rating: anime.rating,
-                    totalEpisodes: anime.episodes,
-                    studio: anime.studios?.name ?? null,
-                    genres: anime.genres.map((genreLink) => genreLink.genre.name),
-                    listItem: listItem
-                        ? {status: listItem.status, episodes: listItem.episodes, score: listItem.score, note: listItem.note}
-                        : null,
-                };
-            }
-        }
-
-        return {
-            id: row.id,
-            type: row.type,
-            title: row.title,
-            body: row.body,
-            targetType: row.targetType,
-            targetId: row.targetId,
-            isRead: row.isRead,
-            createdAt: row.createdAt.toISOString(),
-            actor: row.actor,
-            episode,
-        };
-    });
-
-    return {notifications, hasMore};
+            return {
+                ...notification,
+                actor: actorId ? actors.get(actorId) ?? null : null,
+                episode: isEpisode(row) ? episodes.get(row.targetId) ?? null : null,
+            };
+        }),
+        hasMore,
+    };
 }
 
-export async function getNotificationCounts(userId: string): Promise<NotificationCounts> {
-    const grouped = await prisma.notification.groupBy({
-        by: ["type"],
-        where: {userId, isRead: false},
-        _count: {_all: true},
-    });
+export function getNotificationCounts(userId: string): Promise<NotificationCounts> {
+    return notificationClient.counts(userId);
+}
 
-    const counts: NotificationCounts = {all: 0, episode: 0, reply: 0, system: 0};
+/// Лічильник для шапки: вона є на кожній сторінці, тому збій сервісу не має її ламати.
+export async function getUnreadCount(userId: string): Promise<number> {
+    try {
+        return (await notificationClient.counts(userId)).all;
+    } catch (error) {
+        console.error("Не вдалося отримати лічильник сповіщень", error);
 
-    for (const group of grouped) {
-        const amount = group._count._all;
-        counts[typeToTab(group.type)] += amount;
-        counts.all += amount;
+        return 0;
     }
-
-    return counts;
 }
 
-export function getUnreadCount(userId: string) {
-    return prisma.notification.count({where: {userId, isRead: false}});
-}
-
-export async function markRead(userId: string, id: number, isRead = true) {
-    await prisma.notification.updateMany({where: {id, userId}, data: {isRead}});
-}
-
-export async function markAllRead(userId: string) {
-    await prisma.notification.updateMany({where: {userId, isRead: false}, data: {isRead: true}});
-}
-
-export async function deleteNotification(userId: string, id: number) {
-    await prisma.notification.deleteMany({where: {id, userId}});
-}
-
-export async function deleteAllNotifications(userId: string) {
-    await prisma.notification.deleteMany({where: {userId}});
-}
+export const markRead = (userId: string, id: number, isRead = true) => notificationClient.setRead(userId, id, isRead);
+export const markAllRead = (userId: string) => notificationClient.setAllRead(userId);
+export const deleteNotification = (userId: string, id: number) => notificationClient.remove(userId, id);
+export const deleteAllNotifications = (userId: string) => notificationClient.removeAll(userId);

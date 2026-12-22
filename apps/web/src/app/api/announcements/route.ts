@@ -1,6 +1,7 @@
 import {NextResponse} from "next/server";
 import {broadcastSystem} from "@/features/notifications/data/generate";
 import {getCurrentUser} from "@/lib/auth";
+import {withServiceErrors} from "@/lib/services/serviceErrorResponse";
 import {can} from "@/features/auth/helpers/permissions";
 
 export async function POST(request: Request) {
@@ -26,7 +27,9 @@ export async function POST(request: Request) {
         return NextResponse.json({error: "Текст: 2–2000 символів"}, {status: 400});
     }
 
-    const result = await broadcastSystem(title, text);
+    return withServiceErrors(async () => {
+        const result = await broadcastSystem(title, text);
 
-    return NextResponse.json({success: true, count: result.count});
+        return NextResponse.json({success: true, count: result.count});
+    });
 }

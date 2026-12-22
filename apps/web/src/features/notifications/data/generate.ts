@@ -1,23 +1,37 @@
-import {ContentType, NotificationType} from "@/generated/prisma/client";
+import {MAX_EVENT_RECIPIENTS, type NotificationTargetType} from "@animan/contracts";
+import {ContentType} from "@/generated/prisma/client";
 import type {CommentEntityType} from "@/features/comments/helpers/commentTarget";
+import {getMediaTitle} from "@/lib/helpers/display";
 import {prisma} from "@/lib/prisma";
+import {notificationClient} from "@/lib/services/notificationClient";
+
+// Ядро визначає, кого і про що сповістити, бо коментарі, списки й епізоди належать йому.
+// Створює і зберігає сповіщення notification-service.
 
 const EPISODE_NOTIFY_STATUSES = ["Планую", "Дивлюся"];
 const EPISODE_WINDOW_MS = 48 * 60 * 60 * 1000;
 
-const ENTITY_CONTENT_TYPE: Record<CommentEntityType, ContentType> = {
-    anime: ContentType.ANIME,
-    manga: ContentType.MANGA,
-    character: ContentType.CHARACTER,
-    people: ContentType.PEOPLE,
+const ENTITY_TARGET_TYPE: Record<CommentEntityType, NotificationTargetType> = {
+    anime: "ANIME",
+    manga: "MANGA",
+    character: "CHARACTER",
+    people: "PEOPLE",
 };
 
-function snippet(text: string, max = 120): string {
-    const trimmed = text.trim();
-    return trimmed.length > max ? `${trimmed.slice(0, max)}…` : trimmed;
+async function sendInChunks(
+    recipientIds: string[],
+    send: (chunk: string[]) => Promise<{created: number}>,
+): Promise<number> {
+    let created = 0;
+
+    for (let start = 0; start < recipientIds.length; start += MAX_EVENT_RECIPIENTS) {
+        created += (await send(recipientIds.slice(start, start + MAX_EVENT_RECIPIENTS))).created;
+    }
+
+    return created;
 }
 
-/// 1. COMMENT_REPLY — синхронно з POST /api/comments. Best-effort.
+/// 1. COMMENT_REPLY: подія після POST /api/comments.
 export async function notifyCommentReply(params: {
     replyCommentId: number;
     parentCommentId: number;
@@ -31,25 +45,22 @@ export async function notifyCommentReply(params: {
         select: {userId: true},
     });
 
-    if (!parent || parent.userId === params.replier.id) {
+    if (!parent) {
         return;
     }
 
-    await prisma.notification.create({
-        data: {
-            userId: parent.userId,
-            type: NotificationType.COMMENT_REPLY,
-            title: params.replier.nickname,
-            body: snippet(params.content),
-            targetType: ENTITY_CONTENT_TYPE[params.entityType],
-            targetId: params.entityId,
-            actorId: params.replier.id,
-            commentId: params.replyCommentId,
-        },
+    await notificationClient.commentReply({
+        recipientId: parent.userId,
+        actor: params.replier,
+        commentId: params.replyCommentId,
+        targetType: ENTITY_TARGET_TYPE[params.entityType],
+        targetId: params.entityId,
+        content: params.content,
     });
 }
 
-/// 2. ANIME_NEW_EPISODE — DB-only, для крон-роута/скрипта. Ідемпотентно (notified).
+/// 2. ANIME_NEW_EPISODE: для крон-роута/скрипта. Епізод позначається обробленим лише після відповіді сервісу,
+/// тож у разі збою його буде оброблено наступного разу (сервіс відкидає повтори).
 export async function generateEpisodeNotifications(now: Date): Promise<{episodesProcessed: number; notificationsCreated: number}> {
     const windowStart = new Date(now.getTime() - EPISODE_WINDOW_MS);
 
@@ -82,22 +93,14 @@ export async function generateEpisodeNotifications(now: Date): Promise<{episodes
 
         const recipientIds = [...new Set([...listed.map((row) => row.userId), ...faved.map((row) => row.userId)])];
 
-        if (recipientIds.length > 0) {
-            const title = episode.anime.titleUa ?? episode.anime.titleRomaji;
-
-            await prisma.notification.createMany({
-                data: recipientIds.map((userId) => ({
-                    userId,
-                    type: NotificationType.ANIME_NEW_EPISODE,
-                    title,
-                    body: `Епізод ${episode.episode}`,
-                    targetType: ContentType.ANIME,
-                    targetId: episode.animeId,
-                })),
-            });
-
-            notificationsCreated += recipientIds.length;
-        }
+        notificationsCreated += await sendInChunks(recipientIds, (chunk) =>
+            notificationClient.newEpisode({
+                recipientIds: chunk,
+                animeId: episode.animeId,
+                animeTitle: getMediaTitle(episode.anime, "Аніме"),
+                episode: episode.episode,
+            }),
+        );
 
         await prisma.airingEpisode.update({where: {id: episode.id}, data: {notified: true}});
     }
@@ -105,18 +108,13 @@ export async function generateEpisodeNotifications(now: Date): Promise<{episodes
     return {episodesProcessed: episodes.length, notificationsCreated};
 }
 
-/// 3. SYSTEM — розсилка всім (fan-out на запис).
+/// 3. SYSTEM: оголошення для всіх користувачів.
 export async function broadcastSystem(title: string, body: string): Promise<{count: number}> {
     const users = await prisma.user.findMany({select: {id: true}});
+    const count = await sendInChunks(
+        users.map((user) => user.id),
+        (recipientIds) => notificationClient.announcement({recipientIds, title, body}),
+    );
 
-    await prisma.notification.createMany({
-        data: users.map((user) => ({
-            userId: user.id,
-            type: NotificationType.SYSTEM,
-            title,
-            body,
-        })),
-    });
-
-    return {count: users.length};
+    return {count};
 }
