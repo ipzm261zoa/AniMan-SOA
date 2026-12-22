@@ -1,0 +1,10 @@
+{
+  "name": "@animan/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Спільні контракти між ядром і сервісами AniMan",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

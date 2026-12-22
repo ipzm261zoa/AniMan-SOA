@@ -10,8 +10,10 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @animan/web",
+    "dev:notifications": "npm run dev -w @animan/notification-service",
     "build": "npm run build -w @animan/web",
     "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "prepare": "husky"
   },

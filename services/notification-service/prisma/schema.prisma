@@ -1,0 +1,50 @@
+// Схема сервісу: лише таблиця, якою він володіє.
+//
+// УВАГА: міграції єдиної бази веде ядро (apps/web/prisma). Не запускайте тут
+// `prisma db push` чи `prisma migrate`: для Prisma решта таблиць бази «зайві».
+// Тому в prisma.config.ts навмисно не вказано адресу бази.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ContentType {
+  ANIME
+  MANGA
+  PEOPLE
+  CHARACTER
+}
+
+enum NotificationType {
+  FRIEND_REQUEST
+  FRIEND_ACCEPTED
+  FRIEND_REJECTED
+  ANIME_NEW_EPISODE
+  ANIME_ADDED
+  COMMENT_REPLY
+  SYSTEM
+}
+
+model Notification {
+  id         Int              @id @default(autoincrement())
+  /// Ідентифікатори сутностей ядра. Зв'язків немає: їхні таблиці сервісу не належать.
+  userId     String
+  actorId    String?
+  commentId  Int?
+  type       NotificationType
+  title      String?
+  body       String?
+  targetType ContentType?
+  targetId   Int?
+  isRead     Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+
+  @@index([userId, isRead, createdAt])
+  @@index([targetType, targetId])
+  @@index([commentId])
+}
